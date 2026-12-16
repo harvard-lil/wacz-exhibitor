@@ -23,6 +23,7 @@ See also: [Live Demo](https://warcembed-demo.lil.tools), [Blog post](https://lil
 
 ## Summary
 - [Concept](#concept)
+- [Trust model](#trust-model)
 - [Routes](#routes)
 - [Deployment](#deployment)
 - [Local development](#local-development)
@@ -45,12 +46,68 @@ wacz.example.com -> Hosts wacz-exhibitor
 ```
 
 ### "It's a proxy"
-`wacz-exhibitor` pulls and serves the requested archive file in the format required by `<replay-web-page>` _(right [`Content-Type`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Type), support for [range requests](https://developer.mozilla.org/en-US/docs/Web/HTTP/Range_requests), CORS resolution and Content Security Policy)_.  
+`wacz-exhibitor` pulls and serves the requested archive file in the format required by `<replay-web-page>` _(right [`Content-Type`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Type), support for [range requests](https://developer.mozilla.org/en-US/docs/Web/HTTP/Range_requests), CORS resolution and Content Security Policy)_.
 
 **The requested web archive file can be sourced from either:**
 - The local [`/archives/` folder](/html/archives/). This is where the server will look first.
 - A remote location the server will proxy from, defined in `nginx.conf`.
 
+[☝️ Back to summary](#summary)
+
+---
+
+## Trust model
+
+An archived page contains someone else's arbitrary HTML and JavaScript code. An embedded player runs that arbitrary code in the visitor's browser. Only one thing separates that arbitrary code from the site in which it is embedded: the browser's [same-origin policy](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy). Because the player lives on a different origin from the site that embeds it, the archived page's scripts cannot read or change the embedding site. This principle governs wacz-exhibitor's trust model.
+
+### Assumptions
+
+#### Any archive may be hostile
+
+Archived pages run with scripts enabled on the player's own origin. The player's Content-Security-Policy allows inline scripts and `eval`, because real archived pages need them. ReplayWeb.page rewrites archived pages as it replays them, and the wacz-exhibitor player asks it to put them in a sandboxed `<iframe>`, but neither of these practices is a security boundary.
+
+In particular, the sandbox grants `allow-scripts` and `allow-same-origin` to a frame on the player's own origin, so a script inside it can reach the rest of the player. The sandbox also disappears whenever a link includes `noSandbox`.
+
+#### Anyone can play any archive the player can reach
+
+The player checks only that it is inside a cross-origin `<iframe>`, not which site embeds it, and it sends no `frame-ancestors` policy. Every query parameter, `noSandbox` included, is chosen by whoever writes the link. The player can reach any of the following:
+
+- every file in its [`/archives/` folder](/html/archives/)
+- with the NGINX proxy, every path on the remote server whose name contains `.warc` or `.wacz`
+- with static hosting, every file on the origins listed in the `connect-src` of its Content-Security-Policy
+
+If an attacker can put a file in any of the above places, such as a bucket that accepts user uploads, they can run arbitrary code on the player's origin.
+
+#### Archives that share a player share a trust level
+
+Every archive played from one origin shares that origin's storage in a visitor's browser, including ReplayWeb.page's cache of archives the visitor has viewed. Consequently, a hostile archive can read what the visitor has loaded from other archives on the same player, as well as the `source` URLs they came from (including signed query strings). A player is only as trustworthy as the least trustworthy archive it can reach.
+
+### What an embedding page must do
+
+#### Give the player its own hostname
+
+Serve nothing else from it: no application, no login, no user uploads. Anything on that origin is available to every archived page.
+
+#### Send the Content-Security-Policy on every response
+
+wacz-exhibitor's `nginx.conf` takes care of this for you; a static host must be configured to do it (see [Static hosting](#static-hosting)). Its `connect-src` limits which archives can be loaded and the servers from which archived scripts can fetch. It does not limit where archived pages navigate or submit forms, so an archived script can still send data to other sites.
+
+#### Account for the parent domain the player shares with you
+
+We recommend a subdomain such as `wacz.example.com`, because browsers that block third-party cookies may also block service workers in third-party frames, and the player cannot work without one. A subdomain is on the same site as `www.example.com` because browsers group hostnames by the registered domain (`example.com`), which has two consequences:
+
+- Cookies set with `Domain=example.com` are sent to the player, and archived scripts can read them unless they are `HttpOnly`. Archived scripts can also set cookies for `example.com` with the same names as yours, which your server may read in place of its own. Scope cookies to the hostname that needs them by leaving out the `Domain` attribute, and prefer the `__Host-` name prefix, which a subdomain cannot set.
+- Requests from the player to your site count as same-site, so `SameSite` cookies are attached to them. `SameSite` does not stop an archived page from submitting a form to your site as the visitor; use CSRF tokens.
+
+If your site cannot meet these conditions, host the player on a separate registered domain and accept that it may not play in browsers that block third-party cookies.
+
+#### Treat messages from the player as untrusted input
+
+Because archived scripts run on the player's origin, they can send messages that are indistinguishable from the player's own: the same `event.origin` and `event.source`, and even a convincing `waczExhibitorHref`. Check the sender to rule out other frames, but validate the contents as you would any user input, and never insert them into your page as HTML or code.
+
+#### Keep archives with different audiences on different players
+
+If some archives are private and others are public or submitted by users, serve them from separate player hostnames, so that a hostile public archive cannot read a visitor's private archives.
 
 [☝️ Back to summary](#summary)
 
