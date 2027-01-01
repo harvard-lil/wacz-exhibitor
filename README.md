@@ -130,7 +130,7 @@ Must be embedded in a cross-origin `<iframe>`, preferably on the same parent dom
 | --- | --- | --- |
 | `source` | Yes | Filename of the `.warc`, `.warc.gz` or `.wacz`, or an `https:` URL. <br>A filename can contain a path; the file must either be present in the [`/archives/` folder](/html/archives/) or on the remote server defined in `nginx.conf` (or, for static hosting, `html/embed/config.js`). <br>A URL is read directly by the browser, so its server must allow CORS and range requests, and its origin must be allowed by the `connect-src` of the player's Content-Security-Policy (see [Static hosting](#static-hosting)). |
 | `url` | No | Url of a page within the archive to display. | 
-| `ts`| No | Timestamp of the page to retrieve. Can be either a YYYYMMDDHHMMSS-formatted string or a millisecond timestamp or a. |
+| `ts`| No | Timestamp of the page to retrieve. Use a UTC capture time (`YYYYMMDDHHMMSS`) or Unix milliseconds. Invalid timestamps are ignored. |
 | `embed` | No | `<replay-web-page>`'s [embed mode](https://replayweb.page/docs/embedding). Can be set to `replayonly` to hide its UI. |
 | `deepLink` | No | `<replay-web-page>`'s [`deepLink` mode](https://replayweb.page/docs/embedding). |
 | `noSandbox` | No | If set, will remove the [`sandbox`](https://replayweb.page/docs/embedding) from the `<replay-web-page>` iframe. May be necessary for [certain playbacks](https://github.com/harvard-lil/wacz-exhibitor/issues/23); e.g., cross-browser compatible playbacks of PDFs. |
@@ -225,7 +225,7 @@ This feature can be used to build [interactive experiences](https://warcembed-de
 | Property name | Expected value | Description |
 | --- | --- | --- |
 | `updateUrl` | String | If provided, will replace the current `url` parameter of `<replay-web-page>`. |
-| `updateTs` | Number | If provided, will replace the current `ts` parameter of `<replay-web-page>`. |
+| `updateTs` | Number | Set the capture time as for `ts`. Zero selects the Unix epoch. An invalid value leaves the current timestamp unchanged. |
 | `getCollInfo` | Boolean | If provided, will send a post message back with `<replay-web-page>`'s `collInfo` object, containing meta information about the currently-loaded archive. |
 | `getInited` | Boolean | If provided, will send a post message back with the current value of `<replay-web-page>`s `inited` property, indicating whether or not the service worker is ready. |
 | `overrideElementAttribute` | [`HTMLAttributeOverride`](https://github.com/harvard-lil/wacz-exhibitor/blob/main/html/embed/index.js) | If provided, will look for the element with the specified CSS selector inside `<replay-web-page>` and if found, apply the requested HTML attribute to it. If the element is not found, will send a post message back reporting `"status": "timed out"`, along with a copy of the original message's `data`. |

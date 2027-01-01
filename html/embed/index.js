@@ -37,9 +37,7 @@ if (params.get("url")) {
 }
 
 // Param: `ts` (see: https://replayweb.page/docs/embedding)
-if (params.get("ts")) {
-  player.setAttribute("ts", handleTsParam(params.get("ts")));
-}
+setTimestamp(params.get("ts"));
 
 // Param: `embed` (see: https://replayweb.page/docs/embedding)
 if (["default", "full", "replayonly", "replay-with-info"].includes(params.get("embed"))) {
@@ -90,9 +88,7 @@ window.addEventListener("message", (event) => {
     }
 
     // `updateTs` Updates `<replay-web-page>`s "ts" attribute
-    if (event.data["updateTs"]) {
-      player.setAttribute("ts", handleTsParam(event.data.updateTs));
-    }
+    setTimestamp(event.data.updateTs);
 
     // `getInited`: Hoists current value of `<replay-web-page>.__inited`.
     // This value indicates whether or not the service worker is ready.
@@ -192,28 +188,29 @@ function resolveSource(source) {
 }
 
 /**
- * Converts `ts` from timestamp to YYYYMMDDHHMMSS if necessary.
- * In `<replay-web-page>`, `ts` can be either depending on context, which can lead to confusions.
- * This function brings support for `ts` as either a timestamp OR a formatted date.
- * 
- * @param {Number|String} ts 
- * @returns {Number} 
+ * Accept UTC capture times or Unix milliseconds, including zero.
+ * Leave the current capture unchanged if the input is invalid.
+ * @param {number|string|null|undefined} ts
  */
-function handleTsParam(ts) {
-  ts = parseInt(ts);
-  
-  if (ts <= 9999999999999) {
-    const date = new Date(ts);
-    let newTs = `${date.getUTCFullYear()}`;
-    newTs += `${(date.getUTCMonth() + 1).toString().padStart(2, 0)}`;
-    newTs += `${date.getUTCDate().toString().padStart(2, 0)}`;
-    newTs += `${date.getUTCHours().toString().padStart(2, 0)}`;
-    newTs += `${date.getUTCMinutes().toString().padStart(2, 0)}`;
-    newTs += `${date.getSeconds().toString().padStart(2, 0)}`;
-    ts = newTs;
+function setTimestamp(ts) {
+  if (typeof ts !== "number" && typeof ts !== "string") return;
+  const value = String(ts);
+  const formatted = value.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/);
+  let date;
+  if (formatted) {
+    const [, year, month, day, hour, minute, second] = formatted;
+    date = new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}Z`);
+  } else if (/^-?\d+$/.test(value)) {
+    date = new Date(Number(value));
+  } else {
+    return;
   }
 
-  return ts;
+  if (!Number.isFinite(date.getTime()) || date.getUTCFullYear() < 0 || date.getUTCFullYear() > 9999) return;
+  const capture = date.toISOString().slice(0, 19).replace(/[-T:]/g, "");
+  // Date normalizes some impossible dates, such as February 29 in 2023.
+  if (formatted && capture !== value) return;
+  player.setAttribute("ts", capture);
 }
 
 /**
